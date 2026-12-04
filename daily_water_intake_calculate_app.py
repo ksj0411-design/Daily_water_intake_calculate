@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import joblib
@@ -20,6 +21,7 @@ FEATURE_COLUMNS = [
 
 AGE_RANGE = (18, 69)
 WEIGHT_RANGE = (45, 109)
+CUP_SIZE_LITERS = 0.25
 CHOICES = {
     "Gender": ["Female", "Male"],
     "Physical Activity Level": ["Low", "Moderate", "High"],
@@ -124,6 +126,26 @@ def predict_water_intake(model, user_data):
     return float(predictions[0])
 
 
+def get_consumed_water():
+    while True:
+        value = input("오늘 이미 마신 수분량(L): ").strip()
+        try:
+            consumed_liters = float(value)
+        except ValueError:
+            print("마신 수분량을 숫자로 입력해 주세요.")
+            continue
+
+        if math.isfinite(consumed_liters) and consumed_liters >= 0:
+            return consumed_liters
+        print("마신 수분량은 0 이상의 유한한 숫자로 입력해 주세요.")
+
+
+def calculate_remaining_water(target_liters, consumed_liters):
+    remaining_liters = max(0.0, target_liters - consumed_liters)
+    cups_needed = math.ceil(remaining_liters / CUP_SIZE_LITERS)
+    return remaining_liters, cups_needed
+
+
 def main():
     try:
         artifact = load_model()
@@ -137,9 +159,20 @@ def main():
     )
     user_data = get_user_input(feature_columns)
     predicted_intake = predict_water_intake(artifact["model"], user_data)
+    consumed_liters = get_consumed_water()
+    remaining_liters, cups_needed = calculate_remaining_water(
+        predicted_intake,
+        consumed_liters,
+    )
     print("\n입력값 확인:")
     print(user_data.to_string(index=False))
     print(f"\n기본 일일 권장 수분 섭취량 예측값: {predicted_intake:.2f} L")
+    print(f"오늘 이미 마신 수분량: {consumed_liters:.2f} L")
+    print(f"남은 필요 수분량: {remaining_liters:.2f} L")
+    print(
+        f"표준 컵(250mL) 기준 앞으로 마실 양: "
+        f"{cups_needed}잔 (잔 수는 올림 계산)"
+    )
 
 
 if __name__ == "__main__":
