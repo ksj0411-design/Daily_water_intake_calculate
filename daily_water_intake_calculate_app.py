@@ -22,6 +22,8 @@ FEATURE_COLUMNS = [
 AGE_RANGE = (18, 69)
 WEIGHT_RANGE = (45, 109)
 CUP_SIZE_LITERS = 0.25
+HIGH_ACTIVITY_ADJUSTMENT_LITERS = 0.25
+HOT_WEATHER_ADJUSTMENT_LITERS = 0.25
 CHOICES = {
     "Gender": ["Female", "Male"],
     "Physical Activity Level": ["Low", "Moderate", "High"],
@@ -146,7 +148,23 @@ def calculate_remaining_water(target_liters, consumed_liters):
     return remaining_liters, cups_needed
 
 
+def apply_condition_adjustments(predicted_liters, user_data):
+    user_values = user_data.iloc[0]
+    adjustments = {}
+    if user_values["Physical Activity Level"] == "High":
+        adjustments["High 활동량"] = HIGH_ACTIVITY_ADJUSTMENT_LITERS
+    if user_values["Weather"] == "Hot":
+        adjustments["더운 날씨"] = HOT_WEATHER_ADJUSTMENT_LITERS
+
+    adjustment_total = sum(adjustments.values())
+    final_recommended_liters = predicted_liters + adjustment_total
+    return final_recommended_liters, adjustment_total, adjustments
+
+
 def main():
+    print("=== 일일 수분 섭취량 안내 ===")
+    print("모델 예측값에 고활동량·더운 날씨 추가 보정값을 더합니다.")
+
     try:
         artifact = load_model()
     except (FileNotFoundError, ValueError) as error:
@@ -159,20 +177,36 @@ def main():
     )
     user_data = get_user_input(feature_columns)
     predicted_intake = predict_water_intake(artifact["model"], user_data)
+    final_recommended_intake, adjustment_total, adjustments = (
+        apply_condition_adjustments(predicted_intake, user_data)
+    )
     consumed_liters = get_consumed_water()
     remaining_liters, cups_needed = calculate_remaining_water(
-        predicted_intake,
+        final_recommended_intake,
         consumed_liters,
     )
+
     print("\n입력값 확인:")
     print(user_data.to_string(index=False))
-    print(f"\n기본 일일 권장 수분 섭취량 예측값: {predicted_intake:.2f} L")
+    print("\n=== 오늘의 수분 섭취 요약 ===")
+    print(f"모델 기본 예측량: {predicted_intake:.2f} L")
+    if adjustments:
+        for condition, amount in adjustments.items():
+            print(f"{condition} 추가 보정: +{amount:.2f} L")
+    else:
+        print("조건별 추가 보정: 없음")
+    print(f"추가 보정 합계: +{adjustment_total:.2f} L")
+    print(f"최종 일일 권장량: {final_recommended_intake:.2f} L")
     print(f"오늘 이미 마신 수분량: {consumed_liters:.2f} L")
     print(f"남은 필요 수분량: {remaining_liters:.2f} L")
     print(
         f"표준 컵(250mL) 기준 앞으로 마실 양: "
         f"{cups_needed}잔 (잔 수는 올림 계산)"
     )
+    if remaining_liters == 0:
+        print("예측된 오늘의 권장량에 도달했습니다.")
+    else:
+        print("수분량과 컵 수는 모델 예측 및 설정된 보정 기준에 따른 참고값입니다.")
 
 
 if __name__ == "__main__":
